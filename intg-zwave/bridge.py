@@ -8,12 +8,10 @@ from asyncio import AbstractEventLoop
 from typing import Any
 
 from const import ZWaveCoverInfo, ZWaveConfig, ZWaveLightInfo
-from ucapi import EntityTypes
 from ucapi.cover import States as CoverStates
 from ucapi.light import States as LightStates
 from ucapi_framework import (
     ExternalClientDevice,
-    create_entity_id,
     CoverAttributes,
     LightAttributes,
     BaseIntegrationDriver,
@@ -48,7 +46,7 @@ class SmartHub(ExternalClientDevice):
         )
         self._lights: list[ZWaveLightInfo] = []
         self._covers: list[ZWaveCoverInfo] = []
-        # Attribute storage for entities
+        # Attribute storage keyed by str(node_id)
         self._light_attributes: dict[str, LightAttributes] = {}
         self._cover_attributes: dict[str, CoverAttributes] = {}
 
@@ -102,34 +100,13 @@ class SmartHub(ExternalClientDevice):
         """Return the list of cover entities."""
         return self._covers
 
-    @property
-    def light_attributes(self) -> dict[str, LightAttributes]:
-        """Return the light attributes dictionary."""
-        return self._light_attributes
+    def get_light_state(self, device_id: str) -> LightAttributes | None:
+        """Return the light state for the given device_id (str(node_id)), or None."""
+        return self._light_attributes.get(device_id)
 
-    @property
-    def cover_attributes(self) -> dict[str, CoverAttributes]:
-        """Return the cover attributes dictionary."""
-        return self._cover_attributes
-
-    def get_device_attributes(
-        self, entity_id: str
-    ) -> dict[str, Any] | LightAttributes | CoverAttributes:
-        """
-        Provide entity-specific attributes for the given entity.
-
-        :param entity_id: Entity identifier to get attributes for
-        :return: Dictionary of entity attributes or dataclass instance
-        """
-        # Check if it's a light entity
-        if entity_id in self.light_attributes:
-            return self.light_attributes[entity_id]
-
-        # Check if it's a cover entity
-        if entity_id in self.cover_attributes:
-            return self.cover_attributes[entity_id]
-
-        return {}
+    def get_cover_state(self, device_id: str) -> CoverAttributes | None:
+        """Return the cover state for the given device_id (str(node_id)), or None."""
+        return self._cover_attributes.get(device_id)
 
     # ─────────────────────────────────────────────────────────────────
     # ExternalClientDevice Implementation
@@ -149,29 +126,18 @@ class SmartHub(ExternalClientDevice):
         await self.get_lights()
         await self.get_covers()
 
-        # Initialize attributes for each entity
+        # Initialize state for each entity, keyed by str(node_id)
         for light_info in self._lights:
-            entity_id = create_entity_id(
-                EntityTypes.LIGHT,
-                self._device_config.identifier,
-                str(light_info.node_id),
-            )
             brightness = int(light_info.brightness)
-            self._light_attributes[entity_id] = LightAttributes(
+            self._light_attributes[str(light_info.node_id)] = LightAttributes(
                 STATE=LightStates.ON if brightness > 0 else LightStates.OFF,
                 BRIGHTNESS=brightness,
             )
 
         for cover_info in self._covers:
-            entity_id = create_entity_id(
-                EntityTypes.COVER,
-                self._device_config.identifier,
-                str(cover_info.node_id),
-            )
             # Convert Z-Wave position (0-99) to UI position (0-100)
             ui_position = 100 if cover_info.position >= 99 else int(cover_info.position)
-
-            self._cover_attributes[entity_id] = CoverAttributes(
+            self._cover_attributes[str(cover_info.node_id)] = CoverAttributes(
                 STATE=CoverStates.OPEN
                 if cover_info.position > 50
                 else CoverStates.CLOSED,
@@ -365,7 +331,7 @@ class SmartHub(ExternalClientDevice):
                 light.brightness = 0
                 _LOG.debug("Event Info: %s", new_value)
                 if new_value > 0:
-                    light.brightness = new_value * 255 / 100
+                    light.brightness = int(new_value * 255 / 100)
                 light.current_state = light.brightness
 
                 _LOG.debug(
@@ -376,15 +342,9 @@ class SmartHub(ExternalClientDevice):
                     light.brightness,
                 )
 
-            # Store attributes in dataclass
-            entity_id = create_entity_id(
-                EntityTypes.LIGHT,
-                self._device_config.identifier,
-                str(light.node_id),
-            )
-
-            # Get old attributes to compare
-            old_attributes = self._light_attributes.get(entity_id)
+            # Store state keyed by str(node_id)
+            device_id = str(light.node_id)
+            old_attributes = self._light_attributes.get(device_id)
 
             # Create new attributes based on current state
             brightness = 0 if light.current_state == 0 else int(light.brightness)
@@ -392,14 +352,11 @@ class SmartHub(ExternalClientDevice):
                 STATE=LightStates.ON if brightness > 0 else LightStates.OFF,
                 BRIGHTNESS=brightness,
             )
-            self._light_attributes[entity_id] = new_attributes
+            self._light_attributes[device_id] = new_attributes
 
-            # Emit update event if attributes changed
+            # Propagate update to subscribed entities if attributes changed
             if event_info and old_attributes != new_attributes:
-                if self._driver:
-                    entity = self._driver.get_entity_by_id(entity_id)
-                    if entity:
-                        entity.update(new_attributes)
+                self.push_update()
 
         except Exception:  # pylint: disable=broad-exception-caught
             _LOG.exception("[%s] Light update: protocol error", self.log_id)
@@ -453,16 +410,11 @@ class SmartHub(ExternalClientDevice):
             else:
                 await self._client.set_dimmer_level(node_id, brightness)
 
-            entity_id = create_entity_id(
-                EntityTypes.LIGHT,
-                self._device_config.identifier,
-                str(light_id),
-            )
-
-            self._light_attributes[entity_id] = LightAttributes(
+            self._light_attributes[str(light_id)] = LightAttributes(
                 STATE=LightStates.ON if brightness > 0 else LightStates.OFF,
                 BRIGHTNESS=100 if brightness == 99 else int(brightness * 255 / 100),
             )
+            self.push_update()
 
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOG.error("[%s] Error turning on light %s: %s", self.log_id, light_id, err)
@@ -487,16 +439,11 @@ class SmartHub(ExternalClientDevice):
                 else:
                     await self._client.turn_on(node_id)
 
-                entity_id = create_entity_id(
-                    EntityTypes.LIGHT,
-                    self._device_config.identifier,
-                    str(light_id),
-                )
-
-                self._light_attributes[entity_id] = LightAttributes(
+                self._light_attributes[str(light_id)] = LightAttributes(
                     STATE=LightStates.OFF if is_on else LightStates.ON,
                     BRIGHTNESS=0 if is_on else 255,
                 )
+                self.push_update()
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOG.error("[%s] Error toggling light %s: %s", self.log_id, light_id, err)
 
@@ -513,12 +460,6 @@ class SmartHub(ExternalClientDevice):
             if not cover:
                 return
 
-            entity_id = create_entity_id(
-                EntityTypes.COVER,
-                self._device_config.identifier,
-                str(node_id),
-            )
-
             # Get current position
             ui_position = 100 if cover.position >= 99 else int(cover.position)
 
@@ -529,13 +470,8 @@ class SmartHub(ExternalClientDevice):
                 STATE=state,
                 POSITION=ui_position,
             )
-            self._cover_attributes[entity_id] = new_attributes
-
-            # Send update with force=True
-            if self._driver:
-                entity = self._driver.get_entity_by_id(entity_id)
-                if entity:
-                    entity.update(new_attributes, force=False)
+            self._cover_attributes[str(node_id)] = new_attributes
+            self.push_update()
 
         except Exception:  # pylint: disable=broad-exception-caught
             _LOG.exception("[%s] Error setting cover stationary state", self.log_id)
@@ -631,15 +567,9 @@ class SmartHub(ExternalClientDevice):
                     cover.position,
                 )
 
-            # Store attributes in dataclass
-            entity_id = create_entity_id(
-                EntityTypes.COVER,
-                self._device_config.identifier,
-                str(cover.node_id),
-            )
-
-            # Get old attributes to compare
-            old_attributes = self._cover_attributes.get(entity_id)
+            # Store state keyed by str(node_id)
+            device_id = str(cover.node_id)
+            old_attributes = self._cover_attributes.get(device_id)
 
             # Convert Z-Wave position (0-99) to UI position (0-100)
             # Z-Wave often uses 99 as max to avoid "full on" issues
@@ -675,13 +605,11 @@ class SmartHub(ExternalClientDevice):
                 STATE=state,
                 POSITION=ui_position,
             )
-            self._cover_attributes[entity_id] = new_attributes
+            self._cover_attributes[device_id] = new_attributes
 
-            # Always update the entity with force=True to ensure state changes are sent
-            if event_info and self._driver:
-                entity = self._driver.get_entity_by_id(entity_id)
-                if entity:
-                    entity.update(new_attributes, force=False)
+            # Propagate update to subscribed entities
+            if event_info:
+                self.push_update()
 
         except Exception:  # pylint: disable=broad-exception-caught
             _LOG.exception("[%s] Cover update: protocol error", self.log_id)
@@ -751,16 +679,11 @@ class SmartHub(ExternalClientDevice):
                 # No movement
                 state = CoverStates.OPEN
 
-            entity_id = create_entity_id(
-                EntityTypes.COVER,
-                self._device_config.identifier,
-                str(cover_id),
-            )
-
-            self._cover_attributes[entity_id] = CoverAttributes(
+            self._cover_attributes[str(cover_id)] = CoverAttributes(
                 STATE=state,
                 POSITION=position,
             )
+            self.push_update()
 
         except Exception as err:  # pylint: disable=broad-exception-caught
             _LOG.error(

@@ -11,13 +11,13 @@ import ucapi
 from bridge import SmartHub
 from const import ZWaveConfig, ZWaveLightInfo
 from ucapi import EntityTypes, light
-from ucapi.light import Attributes, Light, States
-from ucapi_framework import create_entity_id, Entity
+from ucapi.light import Attributes, States
+from ucapi_framework import create_entity_id, LightEntity
 
 _LOG = logging.getLogger(__name__)
 
 
-class ZWaveLight(Light, Entity):
+class ZWaveLight(LightEntity):
     """Representation of a Z-Wave Light entity."""
 
     def __init__(
@@ -68,16 +68,30 @@ class ZWaveLight(Light, Entity):
             light_info.name,
             self.features,
             attributes={
-                Attributes.STATE: States.OFF,
+                Attributes.STATE: States.UNKNOWN,
                 Attributes.BRIGHTNESS: 0,
             },
             cmd_handler=self.cmd_handler,
         )
 
+        if device:
+            self.subscribe_to_device(device)
+
+    async def sync_state(self) -> None:
+        """Sync entity state from the device. Called on reconnect and after push_update()."""
+        if not self.device or not self.light:
+            self.set_unavailable()
+            return
+        state = self.device.get_light_state(str(self.light.node_id))
+        if state is None:
+            self.set_unavailable()
+            return
+        self.update(state)
+
     # pylint: disable=too-many-statements
     async def cmd_handler(
         self,
-        entity: Light,
+        entity: LightEntity,
         cmd_id: str,
         params: dict[str, Any] | None,
         _: Any | None = None,
@@ -95,6 +109,12 @@ class ZWaveLight(Light, Entity):
         _LOG.info(
             "Got %s command request: %s %s", entity.id, cmd_id, params if params else ""
         )
+
+        if not self.device or not self.light:
+            _LOG.error(
+                "Cannot execute command %s: device or light not available", cmd_id
+            )
+            return ucapi.StatusCodes.SERVICE_UNAVAILABLE
 
         try:
             brightness = None
@@ -119,10 +139,6 @@ class ZWaveLight(Light, Entity):
                 case light.Commands.TOGGLE:
                     _LOG.debug("Sending TOGGLE command to Light")
                     await self.device.toggle_light(self.light.node_id)
-
-            # Get updated attributes from device and update entity
-            if entity.id in self.device.light_attributes:
-                self.update(self.device.get_device_attributes(entity.id))
 
         except Exception as ex:  # pylint: disable=broad-except
             _LOG.error("Error executing command %s: %s", cmd_id, ex)
