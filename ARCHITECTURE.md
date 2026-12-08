@@ -408,27 +408,28 @@ Check WebSocket Connection
 ### Internal Events (Bridge → Driver)
 
 ```python
-EVENTS.CONNECTING         # Connection attempt started
-EVENTS.CONNECTED          # Successfully connected
-EVENTS.DISCONNECTED       # Connection lost
-EVENTS.ERROR              # Error occurred
-EVENTS.UPDATE             # Entity state updated
+EVENTS.CONNECTING  # Connection attempt started
+EVENTS.CONNECTED  # Successfully connected
+EVENTS.DISCONNECTED  # Connection lost
+EVENTS.ERROR  # Error occurred
+EVENTS.UPDATE  # Entity state updated
 ```
 
 ### Z-Wave Events (Z-Wave JS Server → Client)
 
 ```python
-"value_updated"           # Node value changed
-"node_status_changed"     # Node online/offline
-"node_added"              # New node detected
-"node_removed"            # Node removed
+"value_updated"  # Node value changed
+
+"node_status_changed"  # Node online/offline
+"node_added"  # New node detected
+"node_removed"  # Node removed
 ```
 
 ### UC API Events (Driver → Remote)
 
 ```python
-EntityChange              # Entity state changed
-ConnectionState           # Integration connected/disconnected
+EntityChange  # Entity state changed
+ConnectionState  # Integration connected/disconnected
 ```
 
 ---

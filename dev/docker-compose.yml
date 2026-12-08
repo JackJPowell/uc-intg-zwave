@@ -1,4 +1,3 @@
-version: '3.4'
 name: integration-zwave
 
 services:
@@ -17,9 +16,11 @@ services:
   intg-zwave:
      build:
        context: ../
-       dockerfile: ./dev/Dockerfile
+       dockerfile: Dockerfile
      hostname: zwave
-     command: bash -c "UC_INTEGRATION_INTERFACE=$(hostname -i) nodemon -e py,json --exec 'python3 -u' intg-zwave/driver.py"
+     command: ["/opt/venv/bin/python", "-u", "intg-zwave/driver.py"]
+     environment:
+       - UC_INTEGRATION_INTERFACE=0.0.0.0
      volumes:
        - ../:/app
 

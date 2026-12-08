@@ -6,9 +6,11 @@ import asyncio
 import logging
 from typing import Any
 
-from const import ZWaveConfig
 from ucapi import IntegrationSetupError, RequestUserInput, SetupError
 from ucapi_framework import BaseSetupFlow
+
+from const import ZWaveConfig
+from values import parse_number_selectors
 from zwave_client import ZWaveClient
 
 _LOG = logging.getLogger(__name__)
@@ -38,6 +40,11 @@ _MANUAL_INPUT_SCHEMA = RequestUserInput(
             "label": {
                 "en": "WebSocket URL",
             },
+        },
+        {
+            "id": "number_values",
+            "label": {"en": "Optional numeric Configuration parameters (JSON array)"},
+            "field": {"text": {"value": "[]"}},
         },
         {
             "id": "setup_info",
@@ -84,6 +91,11 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
         """
 
         ws_url = input_values["address"]
+        try:
+            number_values = parse_number_selectors(input_values.get("number_values", "[]"))
+        except (ValueError, TypeError):
+            _LOG.warning("Invalid numeric Configuration parameter selection")
+            return SetupError(IntegrationSetupError.OTHER)
 
         if ws_url != "":
             # Validate WebSocket URL format
@@ -164,6 +176,7 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
                         address=ws_url,
                         name=controller_name,
                         model=model,
+                        number_values=number_values,
                     )
 
                 finally:

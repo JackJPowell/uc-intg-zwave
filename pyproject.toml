@@ -1,12 +1,46 @@
 [project]
 name = "uc-intg-zwave"
-version = "1.1.2"
+version = "1.2.0"
 description = "Z-Wave Integration for Unfolded Circle Remotes"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = [
-    "zwave-js-server-python==0.56.0",
-    "ucapi==0.6.0",
-    "ucapi-framework==1.9.1",
-    "zeroconf==0.148.0",
+    "aiohttp>=3.0.0,<4.0.0",
+    "zwave-js-server-python==0.75.0",
+    "ucapi==0.8.0",
+    "ucapi-framework==1.10.0",
+    "zeroconf==0.154.0",
 ]
+
+[dependency-groups]
+test = ["pytest", "pytest-cov"]
+lint = ["ruff"]
+typing = ["ty"]
+build = ["pyinstaller>=6,<7"]
+dev = [
+    {include-group = "test"},
+    {include-group = "lint"},
+    {include-group = "typing"},
+    {include-group = "build"},
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bridge", "const", "cover", "driver", "light", "setup", "zwave_client", "sensor", "number", "values"]
+
+[tool.ty.environment]
+python-version = "3.14"
+extra-paths = ["intg-zwave"]
+
+[tool.ty.src]
+include = ["intg-zwave"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["intg-zwave"]

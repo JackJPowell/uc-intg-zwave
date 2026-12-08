@@ -8,10 +8,11 @@ import logging
 from typing import Any
 
 import ucapi
-from bridge import SmartHub
-from const import ZWaveCoverInfo, ZWaveConfig
 from ucapi import EntityTypes, cover
-from ucapi_framework import create_entity_id, CoverEntity
+from ucapi_framework import CoverEntity, create_entity_id
+
+from bridge import SmartHub
+from const import ZWaveConfig, ZWaveCoverInfo
 
 _LOG = logging.getLogger(__name__)
 

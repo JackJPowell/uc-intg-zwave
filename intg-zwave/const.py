@@ -2,7 +2,8 @@
 This module implements the Z-Wave constants for the Remote Two/3 integration driver.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -17,6 +18,9 @@ class ZWaveConfig:
     """Name of the controller."""
     model: str
     """Model name of the controller."""
+
+    number_values: list[dict[str, Any]] = field(default_factory=list)
+    """Explicit Configuration value selectors; numeric controls are disabled by default."""
 
 
 @dataclass

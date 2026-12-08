@@ -1,23 +1,14 @@
 #!/bin/bash
 set -e
 
-# Parse JSON with jq, parse TOML with grep/sed
-get_driver_version() {
-  jq -r '.version' driver.json
-}
-
-get_pyproject_version() {
-  # Assumes pyproject.toml has a line like: version = "1.2.3"
-  grep -E '^\s*version\s*=' pyproject.toml | head -n 1 | sed -E 's/.*=\s*"([^"]+)".*/\1/'
-}
-
 while read local_ref local_sha remote_ref remote_sha
 do
   if [[ "$local_ref" =~ ^refs/tags/ ]]; then
     tag_name="${local_ref#refs/tags/}"
 
-    driver_version=$(get_driver_version)
-    pyproject_version=$(get_pyproject_version)
+    # Inspect the commit being pushed, including annotated tags, rather than the working tree.
+    driver_version=$(git show "${local_sha}^{commit}:driver.json" | jq -r '.version')
+    pyproject_version=$(git show "${local_sha}^{commit}:pyproject.toml" | python3 -c 'import sys, tomllib; print(tomllib.loads(sys.stdin.read())["project"]["version"])')
 
     # Check consistency between files
     if [[ "$driver_version" != "$pyproject_version" ]]; then

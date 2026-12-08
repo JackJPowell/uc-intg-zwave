@@ -1,48 +1,20 @@
 # Code Style
 
-- Code line length: 120
-- Use double quotes as default (don't mix and match for simple quoting, checked with pylint).
-- Configuration:
-    - `.pylint.rc` for pylint
-    - `setup.cfg` for flake8 and isort
-
-## Tooling
-
-Install all code linting tools:
+Python tooling is configured in `pyproject.toml`. Use Python 3.14 and uv:
 
 ```shell
-pip3 install -r test-requirements.txt
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+uv run pytest
 ```
 
-### Verify
+Ruff handles formatting, import sorting, and linting with a line length of 120.
+Apply changes with `uv run ruff check --fix .` and `uv run ruff format .`.
+Ty checks the integration sources using the environment installed by uv.
 
-The following tests are run as GitHub action for each push on the main branch and for pull requests.
-They can also be run anytime on a local developer machine:
-```shell
-python -m pylint intg-zwave
-python -m flake8 intg-zwave --count --show-source --statistics
-python -m isort intg-zwave/. --check --verbose 
-python -m black intg-zwave --check --verbose --line-length 120
-```
-
-Linting integration in PyCharm/IntelliJ IDEA:
-1. Install plugin [Pylint](https://plugins.jetbrains.com/plugin/11084-pylint)
-2. Open Pylint window and run a scan: `Check Module` or `Check Current File`
-
-### Format Code
-```shell
-python -m black intg-zwave --line-length 120
-```
-
-PyCharm/IntelliJ IDEA integration:
-1. Go to `Preferences or Settings -> Tools -> Black`
-2. Configure:
-- Python interpreter
-- Use Black formatter: `On code reformat` & optionally `On save`
-- Arguments: `--line-length 120`
-
-### Sort Imports
-
-```shell
-python -m isort intg-zwave/.
-```
+Add runtime dependencies with `uv add LIBRARY` and development tools with
+`uv add --dev TOOL`, or select a specific group with `uv add --group typing TOOL`.
+Commit both `pyproject.toml` and `uv.lock`. Commands automatically reconcile the
+lockfile; use `uv lock --upgrade-package PACKAGE` for a deliberate upgrade.

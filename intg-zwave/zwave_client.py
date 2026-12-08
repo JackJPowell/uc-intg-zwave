@@ -13,6 +13,9 @@ from typing import Any, Callable, Dict, List, Optional
 
 import aiohttp
 from zwave_js_server.client import Client
+from zwave_js_server.const import SET_VALUE_SUCCESS
+
+from values import ReportedValue, ValueIdentity, number_spec
 
 
 class ZWaveClient:
@@ -137,6 +140,7 @@ class ZWaveClient:
                 if (
                     hasattr(value_id, "property_name")
                     and value_id.property_name == "currentValue"
+                    and value_id.command_class in (32, 37, 38)
                 ):
                     current_value = value_id.value
                     break
@@ -152,9 +156,40 @@ class ZWaveClient:
                 "is_alive": node.status == 4,
                 "is_asleep": node.status == 1,
                 "current_value": current_value,
+                "has_control_values": any(v.command_class in (32, 37, 38) for v in node.values.values()),
             }
 
         return devices
+
+    def get_values(self) -> dict[ValueIdentity, ReportedValue]:
+        """Snapshot defined values, preserving raw identities and current metadata."""
+        reports = {}
+        if not self.client or not self.client.driver:
+            return reports
+        for node_id, node in self.client.driver.controller.nodes.items():
+            for value in node.values.values():
+                identity = ValueIdentity.from_value(node_id, value)
+                reports[identity] = ReportedValue(
+                    identity, self._get_node_name(node_id), dict(value.metadata.data), value.value
+                )
+        return reports
+
+    async def set_number_value(self, identity: ValueIdentity, value: Any) -> bool:
+        """Write an exact Configuration value after rechecking live metadata."""
+        if not self.connected or not self.client or not self.client.driver:
+            return False
+        report = self.get_values().get(identity)
+        spec = number_spec(report) if report else None
+        if spec is None or not spec.accepts(value):
+            return False
+        node = self.client.driver.controller.nodes.get(identity.node_id)
+        if node is None:
+            return False
+        target = next((v for v in node.values.values() if ValueIdentity.from_value(identity.node_id, v) == identity), None)
+        if target is None:
+            return False
+        result = await node.async_set_value(target, value, wait_for_result=True)
+        return result is not None and result.status in SET_VALUE_SUCCESS
 
     async def get_device_properties(self, node_id: int) -> Dict[str, Any]:
         """Get detailed properties for a specific device.
@@ -172,22 +207,20 @@ class ZWaveClient:
         if not node:
             return {}
 
-        properties = {}
-        try:
-            value_ids = await node.async_get_defined_value_ids()
-            for value_id in value_ids:
-                val = node.values.get(value_id)
-                if val and hasattr(val, "prope rty_name"):
-                    prop_key = f"{val.command_class_name}.{val.property_name}"
-                    properties[prop_key] = {
-                        "value": val.value,
-                        "writeable": val.metadata.writeable if val.metadata else False,
-                        "type": val.metadata.type if val.metadata else "unknown",
-                    }
-        except (KeyError, AttributeError, ConnectionError) as e:
-            print(f"Error getting properties for node {node_id}: {e}")
-
-        return properties
+        # Include all raw identity components, including key 0, so diagnostics can
+        # be used to configure exact numeric parameter selectors.
+        return {
+            identity.key: {
+                "node_id": identity.node_id,
+                "endpoint": identity.endpoint,
+                "command_class": identity.command_class,
+                "property": identity.property,
+                "property_key": identity.property_key,
+                "value": report.value,
+                "metadata": report.metadata,
+            }
+            for identity, report in self.get_values().items() if identity.node_id == node_id
+        }
 
     async def set_device_value(
         self, node_id: int, property_name: str, value: Any
@@ -293,8 +326,9 @@ class ZWaveClient:
         original_receive_event = self.client.driver.receive_event
 
         def enhanced_receive_event(event):
+            result = original_receive_event(event)
             self._handle_event(event)
-            return original_receive_event(event)
+            return result
 
         self.client.driver.receive_event = enhanced_receive_event
 
@@ -304,7 +338,7 @@ class ZWaveClient:
         event_data = getattr(event, "data", {})
 
         # Handle value updated events
-        if event_type == "value updated":
+        if event_type in ("value updated", "value added", "metadata updated", "value removed"):
             self._handle_value_updated(event, event_data)
 
         # Handle node status events
@@ -325,17 +359,16 @@ class ZWaveClient:
 
         if node_id:
             command_class = args.get("commandClassName", "")
-            
-            # Filter out command classes that shouldn't be treated as device state updates
-            # Battery levels, meter readings, etc. are metadata, not control values
-            ignored_command_classes = ["Battery", "Meter", "Sensor Multilevel"]
-            if command_class in ignored_command_classes:
-                return
-            
+
             event_info = {
                 "node_id": node_id,
                 "node_name": self._get_node_name(node_id),
                 "command_class": command_class,
+                "command_class_id": args.get("commandClass"),
+                "endpoint": args.get("endpoint", 0),
+                "raw_property": args.get("property"),
+                "raw_property_key": args.get("propertyKey"),
+                "event_type": getattr(_event, "type", "value updated"),
                 "property": args.get("propertyName", ""),
                 "property_key": args.get("propertyKeyName", ""),
                 "new_value": args.get("newValue"),

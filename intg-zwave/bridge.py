@@ -7,15 +7,17 @@ import logging
 from asyncio import AbstractEventLoop
 from typing import Any
 
-from const import ZWaveCoverInfo, ZWaveConfig, ZWaveLightInfo
 from ucapi.cover import States as CoverStates
 from ucapi.light import States as LightStates
 from ucapi_framework import (
-    ExternalClientDevice,
-    CoverAttributes,
-    LightAttributes,
     BaseIntegrationDriver,
+    CoverAttributes,
+    ExternalClientDevice,
+    LightAttributes,
 )
+
+from const import ZWaveConfig, ZWaveCoverInfo, ZWaveLightInfo
+from values import ValueIdentity, number_spec, sensor_spec
 from zwave_client import ZWaveClient
 
 _LOG = logging.getLogger(__name__)
@@ -44,6 +46,16 @@ class SmartHub(ExternalClientDevice):
             reconnect_delay=reconnect_delay,
             max_reconnect_attempts=max_reconnect_attempts,
         )
+        self.values = {}
+        self._discovered_sensor_ids = set()
+        self._discovered_number_ids = set()
+        self._unavailable_nodes: set[int] = set()
+        self._number_ids = set()
+        for selector in config.number_values:
+            try:
+                self._number_ids.add(ValueIdentity.from_selector(selector))
+            except ValueError:
+                _LOG.warning("Ignoring invalid numeric parameter selector: %r", selector)
         self._lights: list[ZWaveLightInfo] = []
         self._covers: list[ZWaveCoverInfo] = []
         # Attribute storage keyed by str(node_id)
@@ -108,6 +120,47 @@ class SmartHub(ExternalClientDevice):
         """Return the cover state for the given device_id (str(node_id)), or None."""
         return self._cover_attributes.get(device_id)
 
+    @property
+    def sensors(self):
+        return [report for report in self.values.values() if sensor_spec(report) is not None]
+
+    @property
+    def numbers(self):
+        return [
+            report for identity, report in self.values.items()
+            if identity in self._number_ids and number_spec(report) is not None
+        ]
+
+    def _refresh_values(self, register_new: bool = False) -> None:
+        old_sensors = self._discovered_sensor_ids
+        old_numbers = self._discovered_number_ids
+        self.values = self._client.get_values()
+        if register_new and self.driver:
+            # Import at runtime to avoid circular imports with entity definitions.
+            from number import ZWaveNumber
+            from sensor import ZWaveSensor
+
+            for report in self.sensors:
+                if report.identity not in old_sensors:
+                    self.driver.add_entity(ZWaveSensor(self.device_config, report, self))
+            for report in self.numbers:
+                if report.identity not in old_numbers:
+                    self.driver.add_entity(ZWaveNumber(self.device_config, report, self))
+        self._discovered_sensor_ids.update(report.identity for report in self.sensors)
+        self._discovered_number_ids.update(report.identity for report in self.numbers)
+
+    def value_available(self, identity: ValueIdentity) -> bool:
+        # Asleep nodes retain their last reported measurements.
+        return self.is_connected and identity.node_id not in self._unavailable_nodes and identity in self.values
+
+    def number_available(self, identity: ValueIdentity) -> bool:
+        return identity in self._number_ids and self.value_available(identity)
+
+    async def control_number(self, identity: ValueIdentity, value) -> bool:
+        if not self.number_available(identity):
+            return False
+        return await self._client.set_number_value(identity, value)
+
     # ─────────────────────────────────────────────────────────────────
     # ExternalClientDevice Implementation
     # ─────────────────────────────────────────────────────────────────
@@ -125,6 +178,10 @@ class SmartHub(ExternalClientDevice):
         # Populate lights and covers from Z-Wave network
         await self.get_lights()
         await self.get_covers()
+        self._refresh_values()
+        self._unavailable_nodes = {
+            node_id for node_id, info in self._client.get_devices().items() if info.get("status") == "Dead"
+        }
 
         # Initialize state for each entity, keyed by str(node_id)
         for light_info in self._lights:
@@ -206,6 +263,16 @@ class SmartHub(ExternalClientDevice):
                 event_info,
             )
 
+            # Refresh exact sensor/parameter identities before handling controls.
+            self._refresh_values(register_new=True)
+            self.push_update()
+            if event_info.get("event_type", "value updated") != "value updated":
+                return
+            if event_info.get("command_class_id") not in (32, 37, 38):
+                return
+            if event_info.get("property") not in ("currentValue", "targetValue", "duration"):
+                return
+
             # Check if it's a light or cover and update accordingly
             is_light = any(light.node_id == node_id for light in self._lights)
             is_cover = any(cover.node_id == node_id for cover in self._covers)
@@ -253,6 +320,14 @@ class SmartHub(ExternalClientDevice):
     def _on_node_status_changed(self, event_info: dict) -> None:
         """Handle Z-Wave node status changed events."""
         _LOG.debug("[%s] Node status changed: %s", self.log_id, event_info)
+        node_id = event_info.get("node_id")
+        if type(node_id) is not int:
+            return
+        if event_info.get("status") == "dead":
+            self._unavailable_nodes.add(node_id)
+        else:
+            self._unavailable_nodes.discard(node_id)
+        self.push_update()
 
     # ─────────────────────────────────────────────────────────────────
     # Controller Info
@@ -372,7 +447,7 @@ class SmartHub(ExternalClientDevice):
         for node_id, device_info in devices.items():
             # Check if device is a light/dimmer (this is a simplified check)
             device_type = device_info.get("device_type", "").lower()
-            if (
+            if device_info.get("has_control_values", False) and (
                 "switch" in device_type
                 or "dimmer" in device_type
                 or "multilevel" in device_type

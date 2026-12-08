@@ -10,12 +10,15 @@ import asyncio
 import logging
 import os
 
+from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
+
 from bridge import SmartHub
 from const import ZWaveConfig
 from cover import ZWaveCover
 from light import ZWaveLight
+from number import ZWaveNumber
+from sensor import ZWaveSensor
 from setup import ZWaveSetupFlow
-from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
 _LOG = logging.getLogger("driver")
 
@@ -35,6 +38,8 @@ async def main():
         entity_classes=[
             lambda cfg, dev: [ZWaveLight(cfg, light, dev) for light in dev.lights],
             lambda cfg, dev: [ZWaveCover(cfg, cover, dev) for cover in dev.covers],
+            lambda cfg, dev: [ZWaveSensor(cfg, report, dev) for report in dev.sensors],
+            lambda cfg, dev: [ZWaveNumber(cfg, report, dev) for report in dev.numbers],
         ],
         require_connection_before_registry=True,
     )
