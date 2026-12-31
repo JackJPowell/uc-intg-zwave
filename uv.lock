@@ -799,7 +799,7 @@ wheels = [
 
 [[package]]
 name = "uc-intg-zwave"
-version = "1.2.1"
+version = "1.2.2"
 source = { virtual = "." }
 dependencies = [
     { name = "aiohttp" },
