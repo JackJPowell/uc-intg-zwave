@@ -7,8 +7,6 @@ This module implements a Unfolded Circle integration driver for Z-Wave devices.
 """
 
 import asyncio
-import logging
-import os
 
 from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
@@ -20,18 +18,10 @@ from number import ZWaveNumber
 from sensor import ZWaveSensor
 from setup import ZWaveSetupFlow
 
-_LOG = logging.getLogger("driver")
-
 
 async def main():
     """Start the Remote Two/3 integration driver."""
-    logging.basicConfig()
-
-    level = os.getenv("UC_LOG_LEVEL", "DEBUG").upper()
-    logging.getLogger("bridge").setLevel(level)
-    logging.getLogger("driver").setLevel(level)
-    logging.getLogger("discover").setLevel(level)
-    logging.getLogger("setup").setLevel(level)
+    BaseIntegrationDriver.configure_logging()
 
     driver = BaseIntegrationDriver(
         device_class=SmartHub,
@@ -43,19 +33,22 @@ async def main():
         ],
         require_connection_before_registry=True,
     )
-    # Initialize configuration manager with device callbacks
-    driver.config_manager = BaseConfigManager(
-        get_config_path(driver.api.config_dir_path),
-        driver.on_device_added,
-        driver.on_device_removed,
-        config_class=ZWaveConfig,
-    )
+    try:
+        # Initialize configuration manager with device callbacks
+        driver.config_manager = BaseConfigManager(
+            get_config_path(driver.api.config_dir_path),
+            driver.on_device_added,
+            driver.on_device_removed,
+            config_class=ZWaveConfig,
+        )
 
-    await driver.register_all_device_instances()
-    setup_handler = ZWaveSetupFlow.create_handler(driver)
-    await driver.api.init("driver.json", setup_handler)
+        await driver.register_all_device_instances()
+        setup_handler = ZWaveSetupFlow.create_handler(driver)
+        await driver.api.init("driver.json", setup_handler)
 
-    await asyncio.Future()
+        await driver.run()
+    finally:
+        await driver.shutdown()
 
 
 if __name__ == "__main__":

@@ -78,9 +78,7 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
         """
         return _MANUAL_INPUT_SCHEMA
 
-    async def query_device(
-        self, input_values: dict[str, Any]
-    ) -> ZWaveConfig | RequestUserInput | SetupError:
+    async def query_device(self, input_values: dict[str, Any]) -> ZWaveConfig | RequestUserInput | SetupError:
         """
         Start driver setup.
 
@@ -93,7 +91,7 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
         ws_url = input_values["address"]
         try:
             number_values = parse_number_selectors(input_values.get("number_values", "[]"))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             _LOG.warning("Invalid numeric Configuration parameter selection")
             return SetupError(IntegrationSetupError.OTHER)
 
@@ -113,9 +111,7 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
                 try:
                     success = await zwave_client.connect()
                     if not success:
-                        _LOG.error(
-                            "Failed to connect to Z-Wave JS Server at: %s", ws_url
-                        )
+                        _LOG.error("Failed to connect to Z-Wave JS Server at: %s", ws_url)
                         return SetupError(IntegrationSetupError.CONNECTION_REFUSED)
 
                     # Get controller information
@@ -135,10 +131,7 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
                     else:
                         # Fallback to URL-based identifier if home_id not available
                         controller_id = (
-                            ws_url.replace("ws://", "")
-                            .replace("wss://", "")
-                            .replace(":", "_")
-                            .replace("/", "_")
+                            ws_url.replace("ws://", "").replace("wss://", "").replace(":", "_").replace("/", "_")
                         )
                         _LOG.warning(
                             "Home ID not available, using URL-based identifier: %s",
@@ -151,13 +144,9 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
                     controller_type = controller_info.get("type_name", "Controller")
 
                     if sdk_version:
-                        controller_name = (
-                            f"Z-Wave {controller_type} (SDK {sdk_version})"
-                        )
+                        controller_name = f"Z-Wave {controller_type} (SDK {sdk_version})"
                     elif library_version:
-                        controller_name = (
-                            f"Z-Wave {controller_type} (v{library_version})"
-                        )
+                        controller_name = f"Z-Wave {controller_type} (v{library_version})"
                     else:
                         controller_name = f"Z-Wave {controller_type}"
 
@@ -192,9 +181,7 @@ class ZWaveSetupFlow(BaseSetupFlow[ZWaveConfig]):
                     ws_url,
                     ex,
                 )
-                _LOG.info(
-                    "Please check if you entered the correct WebSocket URL and that Z-Wave JS Server is running"
-                )
+                _LOG.info("Please check if you entered the correct WebSocket URL and that Z-Wave JS Server is running")
                 return SetupError(IntegrationSetupError.CONNECTION_REFUSED)
         else:
             _LOG.info("No WebSocket URL entered")

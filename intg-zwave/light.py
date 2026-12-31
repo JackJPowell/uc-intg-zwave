@@ -41,21 +41,14 @@ class ZWaveLight(LightEntity):
         self.device: SmartHub | None = device
         if self.device:
             self.light = next(
-                (
-                    entity
-                    for entity in self.device.lights
-                    if entity.node_id == light_info.node_id
-                ),
+                (entity for entity in self.device.lights if entity.node_id == light_info.node_id),
                 None,
             )
         else:
             self.light = light_info
 
         # Check if device supports dimming based on type
-        if (
-            "switch" in light_info.type.lower()
-            and "multilevel" not in light_info.type.lower()
-        ):
+        if "switch" in light_info.type.lower() and "multilevel" not in light_info.type.lower():
             # Binary switch, no dimming
             if light.Features.DIM in self.features:
                 self.features.remove(light.Features.DIM)
@@ -107,14 +100,10 @@ class ZWaveLight(LightEntity):
         :param params: optional command parameters
         :return: status code of the command. StatusCodes.OK if the command succeeded.
         """
-        _LOG.info(
-            "Got %s command request: %s %s", entity.id, cmd_id, params if params else ""
-        )
+        _LOG.info("Got %s command request: %s %s", entity.id, cmd_id, params if params else "")
 
         if not self.device or not self.light:
-            _LOG.error(
-                "Cannot execute command %s: device or light not available", cmd_id
-            )
+            _LOG.error("Cannot execute command %s: device or light not available", cmd_id)
             return ucapi.StatusCodes.SERVICE_UNAVAILABLE
 
         try:
@@ -131,9 +120,7 @@ class ZWaveLight(LightEntity):
                             )
                             return ucapi.StatusCodes.BAD_REQUEST
 
-                    await self.device.control_light(
-                        self.light.node_id, 99 if brightness is None else brightness
-                    )
+                    await self.device.control_light(self.light.node_id, 99 if brightness is None else brightness)
                 case light.Commands.OFF:
                     _LOG.debug("Sending OFF command to Light")
                     await self.device.control_light(self.light.node_id, 0)

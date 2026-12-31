@@ -89,26 +89,19 @@ class ZWaveClient:
             "home_id": getattr(controller, "home_id", None),
             "own_node_id": getattr(controller, "own_node_id", None),
             "is_secondary": getattr(controller, "is_secondary", None),
-            "is_using_home_id_from_other_network": getattr(
-                controller, "is_using_home_id_from_other_network", None
-            ),
+            "is_using_home_id_from_other_network": getattr(controller, "is_using_home_id_from_other_network", None),
             "is_SIS_present": getattr(controller, "is_SIS_present", None),
             "was_real_primary": getattr(controller, "was_real_primary", None),
-            "is_static_update_controller": getattr(
-                controller, "is_static_update_controller", None
-            ),
+            "is_static_update_controller": getattr(controller, "is_static_update_controller", None),
             "is_slave": getattr(controller, "is_slave", None),
             "serial_api_version": getattr(controller, "serial_api_version", None),
             "manufacturer_id": getattr(controller, "manufacturer_id", None),
             "product_type": getattr(controller, "product_type", None),
             "product_id": getattr(controller, "product_id", None),
-            "supported_function_types": getattr(
-                controller, "supported_function_types", None
-            ),
+            "supported_function_types": getattr(controller, "supported_function_types", None),
             "suc_node_id": getattr(controller, "suc_node_id", None),
             "supports_timers": getattr(controller, "supports_timers", None),
-            "sdk_version": getattr(driver, "controller", {})
-            and getattr(controller, "sdk_version", None),
+            "sdk_version": getattr(driver, "controller", {}) and getattr(controller, "sdk_version", None),
             "library_version": getattr(controller, "library_version", None),
             "type": getattr(controller, "type", None),
             "zwaveApiVersion": getattr(controller, "zwaveApiVersion", None),
@@ -185,7 +178,9 @@ class ZWaveClient:
         node = self.client.driver.controller.nodes.get(identity.node_id)
         if node is None:
             return False
-        target = next((v for v in node.values.values() if ValueIdentity.from_value(identity.node_id, v) == identity), None)
+        target = next(
+            (v for v in node.values.values() if ValueIdentity.from_value(identity.node_id, v) == identity), None
+        )
         if target is None:
             return False
         result = await node.async_set_value(target, value, wait_for_result=True)
@@ -219,12 +214,11 @@ class ZWaveClient:
                 "value": report.value,
                 "metadata": report.metadata,
             }
-            for identity, report in self.get_values().items() if identity.node_id == node_id
+            for identity, report in self.get_values().items()
+            if identity.node_id == node_id
         }
 
-    async def set_device_value(
-        self, node_id: int, property_name: str, value: Any
-    ) -> bool:
+    async def set_device_value(self, node_id: int, property_name: str, value: Any) -> bool:
         """Set a value on a Z-Wave device.
 
         Args:
@@ -416,8 +410,6 @@ class ZWaveClient:
     def _get_device_type(self, node) -> str:
         """Get device type description."""
         if hasattr(node, "device_class") and node.device_class:
-            if hasattr(node.device_class, "generic") and hasattr(
-                node.device_class, "specific"
-            ):
+            if hasattr(node.device_class, "generic") and hasattr(node.device_class, "specific"):
                 return f"{node.device_class.generic.label} - {node.device_class.specific.label}"
         return "Unknown"

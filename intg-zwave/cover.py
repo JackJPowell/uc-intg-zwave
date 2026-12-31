@@ -34,11 +34,7 @@ class ZWaveCover(CoverEntity):
         self.device: SmartHub | None = device
         if self.device:
             self.cover = next(
-                (
-                    entity
-                    for entity in self.device.covers
-                    if entity.node_id == cover_info.node_id
-                ),
+                (entity for entity in self.device.covers if entity.node_id == cover_info.node_id),
                 cover_info,
             )
         else:
@@ -95,26 +91,18 @@ class ZWaveCover(CoverEntity):
         :param params: optional command parameters
         :return: status code of the command. StatusCodes.OK if the command succeeded.
         """
-        _LOG.info(
-            "Got %s command request: %s %s", entity.id, cmd_id, params if params else ""
-        )
+        _LOG.info("Got %s command request: %s %s", entity.id, cmd_id, params if params else "")
 
         if not self.device or not self.cover:
-            _LOG.error(
-                "Cannot execute command %s: device or cover not available", cmd_id
-            )
+            _LOG.error("Cannot execute command %s: device or cover not available", cmd_id)
             return ucapi.StatusCodes.SERVICE_UNAVAILABLE
 
         try:
             match cmd_id:
                 case cover.Commands.OPEN:
-                    await self.device.control_cover(
-                        cover_id=self.cover.node_id, position=100
-                    )
+                    await self.device.control_cover(cover_id=self.cover.node_id, position=100)
                 case cover.Commands.CLOSE:
-                    await self.device.control_cover(
-                        cover_id=self.cover.node_id, position=0
-                    )
+                    await self.device.control_cover(cover_id=self.cover.node_id, position=0)
                 case cover.Commands.STOP:
                     return ucapi.StatusCodes.BAD_REQUEST
                 case cover.Commands.POSITION:

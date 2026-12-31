@@ -127,7 +127,8 @@ class SmartHub(ExternalClientDevice):
     @property
     def numbers(self):
         return [
-            report for identity, report in self.values.items()
+            report
+            for identity, report in self.values.items()
             if identity in self._number_ids and number_spec(report) is not None
         ]
 
@@ -195,9 +196,7 @@ class SmartHub(ExternalClientDevice):
             # Convert Z-Wave position (0-99) to UI position (0-100)
             ui_position = 100 if cover_info.position >= 99 else int(cover_info.position)
             self._cover_attributes[str(cover_info.node_id)] = CoverAttributes(
-                STATE=CoverStates.OPEN
-                if cover_info.position > 50
-                else CoverStates.CLOSED,
+                STATE=CoverStates.OPEN if cover_info.position > 50 else CoverStates.CLOSED,
                 POSITION=ui_position,
             )
 
@@ -221,17 +220,13 @@ class SmartHub(ExternalClientDevice):
     def _setup_event_handlers(self) -> None:
         """Set up event handlers for Z-Wave events."""
         self._client.add_event_handler("value_updated", self._on_value_updated)
-        self._client.add_event_handler(
-            "node_status_changed", self._on_node_status_changed
-        )
+        self._client.add_event_handler("node_status_changed", self._on_node_status_changed)
 
     def _remove_event_handlers(self) -> None:
         """Remove event handlers for Z-Wave events."""
         if self._client:
             self._client.remove_event_handler("value_updated", self._on_value_updated)
-            self._client.remove_event_handler(
-                "node_status_changed", self._on_node_status_changed
-            )
+            self._client.remove_event_handler("node_status_changed", self._on_node_status_changed)
 
     def _on_value_updated(self, event_info: dict) -> None:
         """Handle Z-Wave value updated events."""
@@ -351,9 +346,7 @@ class SmartHub(ExternalClientDevice):
         """Update light state in cache and store in attributes."""
         try:
             # Find the light using comprehension
-            light = next(
-                (entity for entity in self._lights if entity.node_id == node_id), None
-            )
+            light = next((entity for entity in self._lights if entity.node_id == node_id), None)
 
             if not light:
                 _LOG.debug("[%s] Light not found for node_id: %s", self.log_id, node_id)
@@ -447,11 +440,11 @@ class SmartHub(ExternalClientDevice):
         for node_id, device_info in devices.items():
             # Check if device is a light/dimmer (this is a simplified check)
             device_type = device_info.get("device_type", "").lower()
-            if device_info.get("has_control_values", False) and (
-                "switch" in device_type
-                or "dimmer" in device_type
-                or "multilevel" in device_type
-            ) and "motor control" not in device_type:
+            if (
+                device_info.get("has_control_values", False)
+                and ("switch" in device_type or "dimmer" in device_type or "multilevel" in device_type)
+                and "motor control" not in device_type
+            ):
                 # Get current value from Z-Wave (0-100)
                 zwave_value = device_info.get("current_value", 0)
                 # Convert Z-Wave brightness (0-100) to ucapi brightness (0-255)
@@ -499,11 +492,7 @@ class SmartHub(ExternalClientDevice):
         try:
             # Get current state from lights list
             light = next(
-                (
-                    light_entity
-                    for light_entity in self._lights
-                    if light_entity.node_id == light_id
-                ),
+                (light_entity for light_entity in self._lights if light_entity.node_id == light_id),
                 None,
             )
             if light:
@@ -529,9 +518,7 @@ class SmartHub(ExternalClientDevice):
     def _set_cover_stationary(self, node_id: int) -> None:
         """Set cover to stationary state (OPEN or CLOSED based on current position)."""
         try:
-            cover = next(
-                (entity for entity in self._covers if entity.node_id == node_id), None
-            )
+            cover = next((entity for entity in self._covers if entity.node_id == node_id), None)
             if not cover:
                 return
 
@@ -555,9 +542,7 @@ class SmartHub(ExternalClientDevice):
         """Update cover state in cache and store in attributes."""
         try:
             # Find the cover using comprehension
-            cover = next(
-                (entity for entity in self._covers if entity.node_id == node_id), None
-            )
+            cover = next((entity for entity in self._covers if entity.node_id == node_id), None)
 
             if not cover:
                 _LOG.debug("[%s] Cover not found for node_id: %s", self.log_id, node_id)
@@ -626,9 +611,7 @@ class SmartHub(ExternalClientDevice):
                     old_position,
                     new_value,
                     prev_value,
-                    "UP"
-                    if new_value > old_position
-                    else ("DOWN" if new_value < old_position else "STABLE"),
+                    "UP" if new_value > old_position else ("DOWN" if new_value < old_position else "STABLE"),
                 )
 
                 # Update cover state
@@ -659,9 +642,7 @@ class SmartHub(ExternalClientDevice):
             # - 100% = OPEN
 
             old_ui_position = (
-                old_attributes.POSITION
-                if old_attributes and old_attributes.POSITION is not None
-                else ui_position
+                old_attributes.POSITION if old_attributes and old_attributes.POSITION is not None else ui_position
             )
 
             if ui_position <= 1:
@@ -732,9 +713,7 @@ class SmartHub(ExternalClientDevice):
             node_id = int(cover_id)
 
             # Get current position to determine direction
-            current_cover = next(
-                (cover for cover in self._covers if cover.node_id == node_id), None
-            )
+            current_cover = next((cover for cover in self._covers if cover.node_id == node_id), None)
             current_position = current_cover.position if current_cover else 50
 
             # Position: 0 = closed, 100 = open
@@ -761,9 +740,7 @@ class SmartHub(ExternalClientDevice):
             self.push_update()
 
         except Exception as err:  # pylint: disable=broad-exception-caught
-            _LOG.error(
-                "[%s] Error controlling cover %s: %s", self.log_id, cover_id, err
-            )
+            _LOG.error("[%s] Error controlling cover %s: %s", self.log_id, cover_id, err)
 
     async def stop_cover(self, cover_id: str) -> None:
         """Stop a cover at its current position."""
@@ -771,9 +748,7 @@ class SmartHub(ExternalClientDevice):
             node_id = int(cover_id)
             # For stop, we need to check current position and keep it
             await self.get_covers()
-            cover = next(
-                (entity for entity in self._covers if entity.node_id == node_id), None
-            )
+            cover = next((entity for entity in self._covers if entity.node_id == node_id), None)
             if cover:
                 # Send the current position to stop movement
                 await self._client.set_dimmer_level(node_id, cover.position)
